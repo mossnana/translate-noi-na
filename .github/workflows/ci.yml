@@ -1,0 +1,61 @@
+name: ci
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+          - os: macos-latest
+          - os: windows-latest
+            features: --features vulkan
+    runs-on: ${{ matrix.os }}
+    env:
+      VULKAN_VERSION: 1.4.357.0
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y build-essential cmake clang libclang-dev
+      - name: Install Vulkan
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          $source = "https://sdk.lunarg.com/sdk/download/$env:VULKAN_VERSION/windows"
+          $sdk = "C:\VulkanSDK\$env:VULKAN_VERSION"
+          $runtime = "$env:RUNNER_TEMP\VulkanRT-X64-$env:VULKAN_VERSION-Components"
+          curl.exe -fsSL --retry 3 -o "$env:RUNNER_TEMP\sdk.exe" "$source/vulkansdk-windows-X64-$env:VULKAN_VERSION.exe"
+          curl.exe -fsSL --retry 3 -o "$env:RUNNER_TEMP\runtime.zip" "$source/vulkan-runtime-components.zip"
+          Start-Process -Wait "$env:RUNNER_TEMP\sdk.exe" -ArgumentList "--accept-licenses", "--default-answer", "--confirm-command", "install"
+          Expand-Archive "$env:RUNNER_TEMP\runtime.zip" $env:RUNNER_TEMP
+          if (-not (Test-Path "$sdk\Lib\vulkan-1.lib")) { throw "the Vulkan SDK is missing" }
+          if (-not (Test-Path "$runtime\x64\vulkan-1.dll")) { throw "the Vulkan runtime is missing" }
+          Add-Content $env:GITHUB_ENV "VULKAN_SDK=$sdk"
+          Add-Content $env:GITHUB_ENV "VULKAN_RUNTIME=$runtime"
+          Add-Content $env:GITHUB_ENV "CARGO_TARGET_DIR=C:\t"
+          Add-Content $env:GITHUB_PATH "$sdk\Bin"
+          Add-Content $env:GITHUB_PATH "$runtime\x64"
+      - run: rustup update stable && rustup default stable && rustup component add clippy
+      - run: cargo clippy --all-targets --locked ${{ matrix.features }} -- -D warnings
+      - run: cargo test --locked ${{ matrix.features }}
+      - run: cargo build --release --locked ${{ matrix.features }}
+      - name: Package
+        shell: bash
+        run: |
+          mkdir dist
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp "$CARGO_TARGET_DIR/release/translate-noi-na.exe" dist/
+            cp "$VULKAN_RUNTIME/x64/vulkan-1.dll" "$VULKAN_RUNTIME/VulkanRT-License.txt" dist/
+          else
+            cp target/release/translate-noi-na dist/
+          fi
+          ./dist/translate-noi-na tests/fixtures/article.md --list-terms terms.txt
+          grep -q goroutine terms.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: translate-noi-na-${{ runner.os }}
+          path: dist

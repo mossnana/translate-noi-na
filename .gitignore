@@ -1,0 +1,8 @@
+/target
+*.pdf
+*.th.txt
+*.th.md
+*.dict.txt
+*.part
+*.progress
+.DS_Store

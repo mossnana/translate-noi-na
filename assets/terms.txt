@@ -1,0 +1,261 @@
+abstraction
+access control
+~aggregate
+algorithm
+anti-pattern
+antipattern
+asynchronous
+atomicity
+attention
+authentication
+authorization
+autoscaling
+B-tree
+backend
+backpropagation
+backup
+bandwidth
+batch size
+benchmark
+big data
+binary search
+bitmap
+blockchain
+bootstrap
+borrow checker
+bounded context
+~branch
+breakpoint
+broadcast
+~broker
+browser
+buffer
+bug
+build pipeline
+bytecode
+cache
+callback
+CAP theorem
+checkpoint
+choreography
+circuit breaker
+~class
+~client
+closure
+cloud
+~cluster
+codebase
+coding
+cohesion
+~collision
+~column
+~commit
+compiler
+~component
+concurrency
+congestion window
+consistent hashing
+~consumer
+~container
+continuous delivery
+continuous deployment
+continuous integration
+coroutine
+~coupling
+dashboard
+data lake
+data mesh
+data warehouse
+database
+dataset
+deadlock
+debugger
+debugging
+decorator
+deep learning
+dependency injection
+~deployment
+deserialization
+design pattern
+distributed system
+distributed transaction
+Docker
+~domain
+domain-driven design
+downtime
+elasticity
+embedding
+encapsulation
+encryption
+endpoint
+event sourcing
+event-driven architecture
+eventual consistency
+~exception
+failover
+fault tolerance
+fine-tuning
+firewall
+firmware
+fitness function
+foreign key
+framework
+frontend
+garbage collection
+garbage collector
+gateway
+generics
+goroutine
+gradient descent
+~graph
+hash function
+hash table
+heap
+~hit rate
+hypervisor
+idempotency
+idempotent
+immutable
+~index
+inheritance
+~instance
+~interface
+iterator
+~kernel
+Kubernetes
+lambda
+latency
+layered architecture
+learning rate
+library
+lifecycle
+~lifetime
+linked list
+Linux
+liveness probe
+load balancer
+load balancing
+~lock
+logging
+loss function
+machine learning
+malware
+memory leak
+message broker
+message queue
+metadata
+microservice
+middleware
+modular monolith
+~module
+monolith
+monolithic
+mutex
+namespace
+neural network
+~node
+normalization
+null hypothesis
+object storage
+observability
+open source
+orchestration
+orchestrator
+overfitting
+overhead
+~package
+packet
+page fault
+~parameter
+~partition
+~payload
+pipeline
+plugin
+Pod
+pointer
+polymorphism
+primary key
+~producer
+protocol
+proxy
+p-value
+~query
+~queue
+race condition
+rate limiting
+read replica
+recursion
+refactoring
+reflection
+~region
+~registry
+regression
+regularization
+relational database
+~replica
+replication
+repository
+reverse proxy
+rollback
+~root
+router
+runtime
+Rust
+~saga
+sandbox
+scalability
+scalable
+~scheduler
+~schema
+~script
+semaphore
+serialization
+~server
+serverless
+~service
+service discovery
+service mesh
+~session
+~shard
+sharding
+shared library
+sidecar
+single point of failure
+socket
+software
+source code
+~stack
+~stack trace
+~state machine
+stored procedure
+~stream
+streaming
+subdomain
+synchronous
+syntax
+technical debt
+~template
+tensor
+test coverage
+thread
+thread pool
+throughput
+timeout
+timestamp
+~token
+tokenizer
+trade-off
+tradeoff
+~transaction
+transformer
+~trigger
+unit test
+upstream
+downstream
+user interface
+virtual machine
+virtual memory
+web server
+webhook
+workflow
+workload
