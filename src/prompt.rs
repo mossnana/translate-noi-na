@@ -1,5 +1,7 @@
 use crate::terms::Wanted;
 
+pub const SOURCE_LABEL: &str = "Source Text:";
+
 fn plain(text: &str) -> String {
     text.replace("<|", "< |")
 }
@@ -35,14 +37,14 @@ pub fn translate(text: &str, terms: &[Wanted], table: bool, missing: &[String]) 
         .map(|(at, rule)| format!("{}. {rule}\n", at + 1))
         .collect();
     format!(
-        "<|im_start|>user\nTranslate the following English text into Thai, strictly following the rules below and return only the translated text.\nRules:\n{rules}Source Text:\n{}<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>user\nTranslate the following English text into Thai, strictly following the rules below and return only the translated text.\nRules:\n{rules}{SOURCE_LABEL}\n{}<|im_end|>\n<|im_start|>assistant\n",
         plain(text)
     )
 }
 
 pub fn to_english(text: &str) -> String {
     format!(
-        "<|im_start|>user\nTranslate the following Thai text into English, strictly following the rules below and return only the translated text.\nRules:\n1. Use natural, fluent English. Do not translate word for word.\n2. Keep English words, names, code and numbers exactly as they are.\n3. Keep the line breaks.\nSource Text:\n{}<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>user\nTranslate the following Thai text into English, strictly following the rules below and return only the translated text.\nRules:\n1. Use natural, fluent English. Do not translate word for word.\n2. Keep English words, names, code and numbers exactly as they are.\n3. Keep the line breaks.\n{SOURCE_LABEL}\n{}<|im_end|>\n<|im_start|>assistant\n",
         plain(text)
     )
 }

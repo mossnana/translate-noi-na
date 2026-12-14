@@ -76,6 +76,11 @@ pub fn list_marker(line: &str) -> Option<(String, &str)> {
     if let Some(rest) = line.strip_prefix(['•', '◦', '▪', '■', '●', '–']) {
         return Some(("-".to_string(), rest.trim_start()));
     }
+    if let Some(rest) = line.strip_prefix(|c| ('\u{f000}'..='\u{f0ff}').contains(&c))
+        && rest.starts_with(char::is_whitespace)
+    {
+        return Some(("-".to_string(), rest.trim_start()));
+    }
     if let Some(rest) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")) {
         return Some(("-".to_string(), rest.trim_start()));
     }
@@ -121,6 +126,15 @@ mod tests {
         assert_eq!(decode(&wide).unwrap(), text);
         assert_eq!(decode(&WINDOWS_1252.encode(text).0).unwrap(), text);
         assert!(decode(&[1, 0, 2]).is_err());
+    }
+
+    #[test]
+    fn recognises_symbol_font_bullets() {
+        assert_eq!(
+            list_marker("\u{f0a1} A point"),
+            Some(("-".to_string(), "A point"))
+        );
+        assert_eq!(list_marker("\u{f0a1}A"), None);
     }
 
     #[test]

@@ -1,3 +1,4 @@
+use crate::prompt::SOURCE_LABEL;
 use crate::terms::Wanted;
 use regex::Regex;
 use std::fmt;
@@ -11,6 +12,7 @@ pub enum Issue {
     NotThai,
     WrongScript,
     Repeats,
+    Echo,
     Length,
     Columns,
     Term(String),
@@ -30,6 +32,7 @@ impl fmt::Display for Issue {
             Self::NotThai => f.write_str("the result is not Thai"),
             Self::WrongScript => f.write_str("the result mixes in another script"),
             Self::Repeats => f.write_str("the result repeats itself"),
+            Self::Echo => f.write_str("the result repeats the instructions"),
             Self::Length => f.write_str("the result has an unlikely length"),
             Self::Columns => f.write_str("the table columns changed"),
             Self::Term(term) => write!(f, "\"{term}\" was not kept"),
@@ -103,6 +106,9 @@ pub fn inspect(source: &str, wanted: &[Wanted], result: &str, complete: bool) ->
     if repeats(result) && !repeats(source) {
         issues.push(Issue::Repeats);
     }
+    if result.contains(SOURCE_LABEL) && !source.contains(SOURCE_LABEL) {
+        issues.push(Issue::Echo);
+    }
     let (before, after) = (source.chars().count(), result.chars().count());
     if before > 80 && (after * 10 < before * 3 || after > before * 3) {
         issues.push(Issue::Length);
@@ -171,5 +177,10 @@ mod tests {
         assert!(find(&"cache เก็บข้อมูล ".repeat(9), true).contains(&Issue::Repeats));
         assert!(find("cache เก็บ", false).contains(&Issue::CutOff));
         assert!(inspect("a | b", &[], "ก ข", true).contains(&Issue::Columns));
+        let echo = "Thai: ผู้ใช้, คำสั่ง, Source Text: cache เก็บ 1500 รายการ";
+        assert!(find(echo, true).contains(&Issue::Echo));
+        assert!(Issue::Echo.critical());
+        let labelled = format!("Source Text: {source}");
+        assert!(!inspect(&labelled, &[], echo, true).contains(&Issue::Echo));
     }
 }

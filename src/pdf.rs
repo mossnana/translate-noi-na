@@ -13,6 +13,10 @@ const NARROW: f32 = 0.45;
 const CELL_GAP: f32 = 8.0;
 const COLUMN_LINES: usize = 6;
 const TINY: f32 = 0.7;
+const UNFINISHED: &[&str] = &[
+    "a", "an", "and", "as", "at", "by", "for", "from", "in", "into", "is", "of", "on", "or",
+    "that", "the", "to", "with",
+];
 
 #[derive(Clone, Copy, Debug, Default)]
 struct Style {
@@ -25,6 +29,7 @@ struct Style {
 struct Piece {
     x0: f32,
     x1: f32,
+    size: f32,
     text: String,
     style: Style,
 }
@@ -83,6 +88,48 @@ impl Line {
         matching as f32 / total.max(1) as f32
     }
 
+    fn main_size(&self) -> f32 {
+        let letters = |p: &Piece| p.text.chars().filter(|c| !c.is_whitespace()).count();
+        let has_prose = self.pieces.iter().any(|p| !p.style.mono && letters(p) > 0);
+        let counted = || {
+            self.pieces
+                .iter()
+                .filter(|p| letters(p) > 0 && !(has_prose && p.style.mono))
+        };
+        let capitals = !counted().any(|p| p.text.contains(char::is_lowercase))
+            && counted().any(|p| p.text.contains(char::is_uppercase));
+        if capitals {
+            return counted().map(|p| p.size).fold(0.0, f32::max);
+        }
+        let weights = counted().map(|p| ((p.size * 10.0).round() as i32, letters(p)));
+        most_common(weights).unwrap_or(self.size)
+    }
+
+    fn tallest(&self) -> f32 {
+        self.pieces
+            .iter()
+            .filter(|p| !p.text.trim().is_empty())
+            .map(|p| p.size)
+            .fold(self.size, f32::max)
+    }
+
+    fn shares_size_with(&self, other: &Line) -> bool {
+        self.pieces
+            .iter()
+            .any(|a| other.pieces.iter().any(|b| same_size(a.size, b.size)))
+    }
+
+    fn is_footnote_mark_of(&self, other: &Line) -> bool {
+        let text = self.text();
+        let text = text.trim();
+        let raised = (self.y - other.y) / other.size;
+        let apart = (self.x0() - other.x1()) / other.size;
+        (1..=3).contains(&text.len())
+            && text.bytes().all(|c| c.is_ascii_digit())
+            && (0.15..0.8).contains(&raised)
+            && (-0.2..0.6).contains(&apart)
+    }
+
     fn mono(&self) -> bool {
         self.cells.is_empty() && self.share(|s| s.mono) > 0.8
     }
@@ -95,6 +142,10 @@ impl Line {
             .count();
         self.cells.is_empty() && words <= 3 && self.share(|s| s.math) > 0.25
     }
+}
+
+fn same_size(a: f32, b: f32) -> bool {
+    (a - b).abs() <= a.max(b) * 0.06
 }
 
 fn style(span: &TextSpan) -> Style {
@@ -191,12 +242,19 @@ fn lines(spans: &[TextSpan]) -> Vec<Line> {
             let piece = Piece {
                 x0: span.bbox.x,
                 x1: span.bbox.x + span.bbox.width,
+                size: span.font_size,
                 text: clean(&span.text),
                 style: style(span),
             };
             attach(&mut lines, piece, span.bbox.y, span.font_size);
         }
     }
+    let marks: Vec<bool> = lines
+        .iter()
+        .map(|line| lines.iter().any(|other| line.is_footnote_mark_of(other)))
+        .collect();
+    let mut marks = marks.into_iter();
+    lines.retain(|_| !marks.next().unwrap_or_default());
     let mut lines = rejoin(lines);
     lines.retain(|line| !line.text().trim().is_empty());
     lines.sort_by(|a, b| b.y.total_cmp(&a.y).then(a.x0().total_cmp(&b.x0())));
@@ -415,6 +473,14 @@ fn ends_sentence(text: &str) -> bool {
         .ends_with(['.', '!', '?', ':', '…'])
 }
 
+fn ends_mid_phrase(text: &str) -> bool {
+    text.ends_with(['-', '‐', ','])
+        || text
+            .split_whitespace()
+            .next_back()
+            .is_some_and(|word| UNFINISHED.contains(&word))
+}
+
 fn heading_level(ratio: f32) -> usize {
     match ratio {
         r if r >= 2.0 => 1,
@@ -429,28 +495,44 @@ struct Group {
     lines: Vec<Line>,
 }
 
+#[derive(Clone, Copy)]
+struct Edges {
+    same_size: f32,
+    any_size: f32,
+}
+
 fn starts_group(
     previous: &Line,
     line: &Line,
     group: &Group,
-    right: f32,
+    edges: Edges,
     measure: &Measure,
 ) -> bool {
     let gap = previous.y - line.y;
-    if gap < -line.size || gap > measure.leading(previous.size) * 1.28 {
-        return true;
-    }
-    if (previous.size - line.size).abs() > line.size * 0.06 {
-        return true;
-    }
+    let ended = ends_sentence(&previous.text());
+    let ends_before = |right: f32| previous.x1() < right - (right - previous.x0()) * 0.1;
     let text = line.text();
+    let continues =
+        !ended && !ends_before(edges.any_size) && text.trim_start().starts_with(char::is_lowercase);
+    let leading = measure
+        .leading(previous.size)
+        .max(measure.leading(line.size));
+    let allowed = leading * if continues { 1.6 } else { 1.28 };
+    if gap < -line.size || gap > allowed {
+        return true;
+    }
+    let unrelated = !continues && !line.mono() && !line.shares_size_with(previous);
+    let resized = !same_size(previous.size, line.size);
+    if resized && (ended || ends_before(edges.any_size) || unrelated) {
+        return true;
+    }
     let numbered = matches!(&group.kind, Kind::Item(marker) if marker != "-");
     if let Some((marker, _)) = list_marker(text.trim_start())
         && (marker == "-" || numbered || ends_sentence(&previous.text()))
     {
         return true;
     }
-    let short = previous.x1() < right - (right - previous.x0()) * 0.1;
+    let short = ends_before(edges.same_size);
     let shifted = line.x0() - previous.x0();
     let hanging = matches!(group.kind, Kind::Item(_)) && group.lines.len() == 1;
     if ends_sentence(&previous.text()) && shifted > 6.0 && !hanging {
@@ -462,11 +544,11 @@ fn starts_group(
 fn group(page: Page, measure: &Measure) -> Vec<Group> {
     let mut groups: Vec<Group> = Vec::new();
     let lines = page.lines;
-    let right_of = |line: &Line| {
+    let right_edge = |line: &Line, tolerance: f32| {
         let mut ends: Vec<f32> = lines
             .iter()
             .filter(|other| {
-                (other.size - line.size).abs() < 0.6
+                (other.size - line.size).abs() < tolerance
                     && other.x0() < line.x1()
                     && other.x1() > line.x0()
             })
@@ -474,6 +556,10 @@ fn group(page: Page, measure: &Measure) -> Vec<Group> {
             .collect();
         ends.sort_by(f32::total_cmp);
         ends[(ends.len() - 1) * 4 / 5]
+    };
+    let edges_of = |line: &Line| Edges {
+        same_size: right_edge(line, 0.6),
+        any_size: right_edge(line, f32::MAX),
     };
     for (at, line) in lines.iter().enumerate() {
         let inline_code = line.mono()
@@ -500,10 +586,12 @@ fn group(page: Page, measure: &Measure) -> Vec<Group> {
                 (Kind::Code, Kind::Code) => gap > 0.0 && gap < line.size * 3.5,
                 (Kind::Formula, Kind::Formula) => gap.abs() < line.size * 2.5,
                 (Kind::Heading(_), Kind::Heading(_)) => {
-                    (previous.size - line.size).abs() < 0.6 && gap > 0.0 && gap < line.size * 1.6
+                    (previous.size - line.size).abs() < 0.6
+                        && gap > 0.0
+                        && gap < line.tallest() * 1.6
                 }
                 (Kind::Paragraph | Kind::Item(_), Kind::Paragraph) => {
-                    !starts_group(previous, line, open, right_of(previous), measure)
+                    !starts_group(previous, line, open, edges_of(previous), measure)
                 }
                 _ => false,
             };
@@ -697,7 +785,11 @@ fn assemble(mut pages: Vec<Page>) -> Document {
     let measure = Measure::new(&pages);
     for page in &mut pages {
         page.lines.retain(|line| line.size >= measure.body * TINY);
+        for line in &mut page.lines {
+            line.size = line.main_size();
+        }
     }
+    let measure = Measure::new(&pages);
     let words = vocabulary(&pages);
 
     let mut blocks: Vec<(Block, f32)> = Vec::new();
@@ -716,8 +808,7 @@ fn assemble(mut pages: Vec<Page>) -> Document {
                 && matches!(last.kind, Kind::Paragraph | Kind::Item(_))
                 && (*last_size - size).abs() < 0.3
                 && !ends_sentence(&last.text)
-                && (last.text.ends_with(['-', '‐', ','])
-                    || block.text.starts_with(char::is_lowercase))
+                && (ends_mid_phrase(&last.text) || block.text.starts_with(char::is_lowercase))
             {
                 append(&mut last.text, &block.text, &words);
                 last.codes.extend(block.codes);
@@ -778,6 +869,7 @@ mod tests {
             pieces: vec![Piece {
                 x0,
                 x1,
+                size,
                 text: text.to_string(),
                 style,
             }],
@@ -938,6 +1030,205 @@ mod tests {
                 ),
                 (Kind::Item("-".into()), "Scalability"),
             ]
+        );
+    }
+
+    fn code_line(x: f32, y: f32, code: (&str, f32, Style), rest: &str) -> Line {
+        let (word, size, style) = code;
+        let middle = x + word.len() as f32 * 6.0;
+        let mut made = line(x, middle, y, size, word, style);
+        if !rest.is_empty() {
+            made.pieces.push(Piece {
+                x0: middle,
+                x1: 430.0,
+                size: 10.0,
+                text: rest.to_string(),
+                style: PLAIN,
+            });
+        }
+        made
+    }
+
+    #[test]
+    fn keeps_sentences_whole_at_any_inline_size() {
+        let mono = Style {
+            mono: true,
+            ..PLAIN
+        };
+        for size in [7.5, 8.0, 9.3, 10.0, 11.6] {
+            for style in [PLAIN, mono] {
+                let document = assemble(vec![page(
+                    1,
+                    vec![
+                        plain(70.0, 430.0, 500.0, "It is communicating with a"),
+                        code_line(
+                            70.0,
+                            487.0,
+                            ("Rectangle", size, style),
+                            ", so it fails. The",
+                        ),
+                        code_line(70.0, 474.0, ("User", size, style), " depends on the types"),
+                        plain(70.0, 200.0, 461.0, "it uses."),
+                    ],
+                )]);
+                assert_eq!(
+                    seen(&document),
+                    [(
+                        Kind::Paragraph,
+                        "It is communicating with a Rectangle, so it fails. The User depends on the types it uses."
+                    )],
+                    "{size} {style:?}"
+                );
+                let codes: &[&str] = if style.mono {
+                    &["Rectangle", "User"]
+                } else {
+                    &[]
+                };
+                assert_eq!(document.blocks[0].codes, codes);
+            }
+        }
+    }
+
+    #[test]
+    fn keeps_a_line_of_only_inline_code_in_its_sentence() {
+        let mono = Style {
+            mono: true,
+            ..PLAIN
+        };
+        let document = assemble(vec![page(
+            1,
+            vec![
+                plain(70.0, 430.0, 500.0, "The component depends on the"),
+                code_line(70.0, 487.0, ("FinancialReportGenerator", 8.0, mono), ""),
+                plain(70.0, 200.0, 474.0, "interface."),
+            ],
+        )]);
+        assert_eq!(
+            seen(&document),
+            [(
+                Kind::Paragraph,
+                "The component depends on the FinancialReportGenerator interface."
+            )]
+        );
+    }
+
+    #[test]
+    fn keeps_captions_apart_from_text() {
+        for end in [250.0, 430.0] {
+            let document = assemble(vec![page(
+                1,
+                vec![
+                    line(70.0, end, 500.0, 8.0, "Figure 1 The famous problem", PLAIN),
+                    plain(70.0, 430.0, 488.0, "In this example the text goes"),
+                    plain(70.0, 200.0, 475.0, "on."),
+                ],
+            )]);
+            assert_eq!(document.blocks.len(), 2, "{end}");
+        }
+    }
+
+    #[test]
+    fn keeps_headings_made_of_code_words() {
+        let mono = Style {
+            mono: true,
+            ..PLAIN
+        };
+        let mut heading = line(70.0, 90.0, 520.0, 12.0, "4.7 Using ", PLAIN);
+        heading.pieces.push(Piece {
+            x0: 90.0,
+            x1: 200.0,
+            size: 10.0,
+            text: "TryFrom TryInto".to_string(),
+            style: mono,
+        });
+        let document = assemble(vec![page(
+            1,
+            vec![
+                heading,
+                plain(70.0, 430.0, 505.0, "In addition to the other traits"),
+                plain(70.0, 200.0, 492.0, "there are two more."),
+            ],
+        )]);
+        assert_eq!(
+            seen(&document),
+            [
+                (Kind::Heading(4), "4.7 Using TryFrom TryInto"),
+                (
+                    Kind::Paragraph,
+                    "In addition to the other traits there are two more."
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn joins_headings_in_small_capitals() {
+        let small_capitals = |y: f32, first: &str, rest: &str| {
+            let mut made = line(70.0, 80.0, y, 14.0, first, PLAIN);
+            made.pieces.push(Piece {
+                x0: 80.0,
+                x1: 300.0,
+                size: 10.5,
+                text: rest.to_string(),
+                style: PLAIN,
+            });
+            made
+        };
+        let document = assemble(vec![page(
+            1,
+            vec![
+                small_capitals(540.0, "S", "TARTING WITH THE"),
+                small_capitals(522.0, "B", "RICKS"),
+                plain(70.0, 430.0, 490.0, "The body text is here and goes"),
+                plain(70.0, 430.0, 477.0, "on for a while so that it is the"),
+                plain(70.0, 200.0, 464.0, "usual size."),
+            ],
+        )]);
+        assert_eq!(
+            seen(&document)[0],
+            (Kind::Heading(3), "STARTING WITH THE BRICKS")
+        );
+    }
+
+    #[test]
+    fn continues_a_phrase_on_the_next_page() {
+        let document = assemble(vec![
+            page(
+                1,
+                vec![plain(70.0, 430.0, 60.0, "The interface between the")],
+            ),
+            page(
+                2,
+                vec![plain(70.0, 430.0, 600.0, "Interactor and the rest.")],
+            ),
+        ]);
+        assert_eq!(
+            seen(&document),
+            [(
+                Kind::Paragraph,
+                "The interface between the Interactor and the rest."
+            )]
+        );
+    }
+
+    #[test]
+    fn drops_raised_footnote_marks_only() {
+        let span = |text: &str, x: f32, y: f32, width: f32| TextSpan {
+            text: text.to_string(),
+            bbox: pdf_oxide::geometry::Rect::new(x, y, width, 10.0),
+            font_size: 10.0,
+            ..TextSpan::default()
+        };
+        let found = lines(&[
+            span("the behavior of P is", 70.0, 500.0, 360.0),
+            span("1", 290.0, 487.7, 5.0),
+            span("unchanged for every T.", 70.0, 483.0, 220.0),
+            span("42", 70.0, 440.0, 10.0),
+        ]);
+        let texts: Vec<String> = found.iter().map(Line::text).collect();
+        assert_eq!(
+            texts,
+            ["the behavior of P is", "unchanged for every T.", "42"]
         );
     }
 }
