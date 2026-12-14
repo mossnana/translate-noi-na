@@ -1,4 +1,5 @@
 mod block;
+mod chat;
 mod check;
 mod chunk;
 mod engine;
@@ -16,12 +17,13 @@ mod ui;
 
 use anyhow::{Context, Result, bail};
 use block::{Block, Kind};
+use chat::Chat;
 use clap::Parser;
 use output::{Journal, Writer};
 use pipeline::{Passage, Pipeline, Translation};
 use status::View;
 use std::collections::HashMap;
-use std::io::{IsTerminal, stderr};
+use std::io::{IsTerminal, stderr, stdin, stdout};
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -36,10 +38,12 @@ const SHOWN_PROBLEMS: usize = 20;
 #[derive(Parser)]
 #[command(
     version,
-    about = "Translates English text books into Thai, fully offline"
+    about = "Translates English text books into Thai, and typed Thai into English, fully offline"
 )]
 struct Cli {
-    #[arg(help = "PDF, Markdown or text file, or - for piped text")]
+    #[arg(
+        help = "PDF, Markdown or text file, or - for piped text. Leave it out to type Thai and get English"
+    )]
     file: Option<PathBuf>,
     #[arg(
         short,
@@ -184,9 +188,30 @@ fn refuse_existing(path: Option<&Path>, force: bool) -> Result<()> {
     }
 }
 
+fn wants_chat(cli: &Cli) -> bool {
+    let for_files = cli.file.is_some()
+        || cli.output.is_some()
+        || cli.pages.is_some()
+        || cli.terms.is_some()
+        || cli.list_terms.is_some()
+        || cli.readings.is_some();
+    !for_files && stdin().is_terminal() && stdout().is_terminal()
+}
+
+fn run_chat(cli: &Cli) -> Result<()> {
+    let model = model::locate(cli.model.as_deref())?;
+    let device = engine::find_gpu()?.unwrap_or_else(|| "CPU".to_string());
+    let chat = Chat::start(move |work| engine::with_lanes(&model, Some(1), work));
+    ui::chat::run(chat, Look::new(false), &device)
+}
+
 fn run(cli: &Cli) -> Result<bool> {
     if cli.fetch_model {
         model::fetch()?;
+        return Ok(true);
+    }
+    if wants_chat(cli) {
+        run_chat(cli)?;
         return Ok(true);
     }
     refuse_existing(cli.list_terms.as_deref(), cli.force)?;

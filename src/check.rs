@@ -46,7 +46,7 @@ fn foreign(c: char) -> bool {
     matches!(c, '\u{400}'..='\u{52f}' | '\u{600}'..='\u{6ff}' | '\u{e80}'..='\u{eff}' | '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{9fff}' | '\u{ac00}'..='\u{d7af}')
 }
 
-fn repeats(text: &str) -> bool {
+pub fn repeats(text: &str) -> bool {
     let chars: Vec<char> = text.chars().collect();
     (2..=60).any(|period| {
         let mut run = 0;

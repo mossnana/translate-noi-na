@@ -1,6 +1,6 @@
 # Translate Noi Na (แปลหน่อยนะ)
 
-Translates English text books into Thai in your terminal, and keeps technical terms in English. It is free, has no length limit, and works offline once the model is downloaded.
+Translates English text books into Thai in your terminal, and keeps technical terms in English. It also translates Thai into English as you type. It is free, has no length limit, and works offline once the model is downloaded.
 
 ```
 ╭ Translate Noi Na ────────────────────────────────────────── book.pdf ╮
@@ -78,6 +78,38 @@ Without `-o`, the result is saved beside the input as `book.th.txt`. Existing fi
 Accepted input: `.pdf`, `.md`, `.txt`, or piped text. A PDF needs a text layer, so scanned pages do not work. Contents and index pages in a PDF are left out.
 
 Press Q or Esc to stop. Finished passages are saved in a `.progress` file beside the output, so the same command continues where it stopped. Output to stdout cannot be continued.
+
+## Type Thai, get English
+
+Run the program without a file to open a message box:
+
+```
+translate-noi-na
+```
+
+```
+> ระบบนี้ใช้ Redis เป็น cache ก่อนเขียนลง database
+
+● This system uses Redis as a cache before writing to the▌
+
+╭────────────────────────────────────────────────────────────╮
+│ > พิมพ์ภาษาไทยที่นี่                                             │
+╰────────────────────────────────────────────────────────────╯
+  Enter translate · Ctrl+J new line · Esc stop · Ctrl+D exit
+```
+
+The English appears while it is being translated. Each message is translated on its own, and nothing is saved to disk.
+
+| Key | Action |
+|---|---|
+| Enter | Translate. Messages sent during a translation wait for their turn |
+| Ctrl+J, Alt+Enter, or `\` then Enter | New line |
+| Up, Down | Move between lines, then through earlier messages |
+| Esc | Stop the translation and keep what has arrived |
+| Ctrl+C | Stop the translation, else clear the box, else exit |
+| Ctrl+D or `/exit` | Exit |
+
+The automatic second attempt described under "Check the result" is only for files. Here a cut-off or repeating translation shows a short note instead.
 
 ## Choose the terms
 

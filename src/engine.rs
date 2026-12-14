@@ -44,6 +44,7 @@ pub trait Lanes {
     fn count(&self) -> usize;
     fn begin(&mut self, lane: usize, request: &Request) -> Result<()>;
     fn step(&mut self) -> Result<Vec<(usize, Answer)>>;
+    fn partial(&self, lane: usize) -> String;
     fn produced(&self) -> usize;
 }
 
@@ -62,6 +63,13 @@ struct Llama<'a> {
     batch: LlamaBatch<'static>,
     lanes: Vec<Option<Lane>>,
     produced: usize,
+}
+
+fn readable(bytes: &[u8]) -> &str {
+    match std::str::from_utf8(bytes) {
+        Ok(text) => text,
+        Err(error) => std::str::from_utf8(&bytes[..error.valid_up_to()]).unwrap_or_default(),
+    }
 }
 
 fn pick_gpu(devices: &[LlamaBackendDevice]) -> Option<&LlamaBackendDevice> {
@@ -222,6 +230,12 @@ impl Lanes for Llama<'_> {
         }
         Ok(finished)
     }
+
+    fn partial(&self, lane: usize) -> String {
+        self.lanes[lane]
+            .as_ref()
+            .map_or_else(String::new, |lane| readable(&lane.bytes).to_string())
+    }
 }
 
 pub fn answer_all(lanes: &mut dyn Lanes, requests: &[Request]) -> Result<Vec<Answer>> {
@@ -261,6 +275,13 @@ mod tests {
             memory_free: 0,
             device_type,
         }
+    }
+
+    #[test]
+    fn holds_back_half_a_character() {
+        let bytes = "café".as_bytes();
+        assert_eq!(readable(&bytes[..4]), "caf");
+        assert_eq!(readable(bytes), "café");
     }
 
     #[test]

@@ -411,6 +411,10 @@ mod tests {
             }
             Ok(finished)
         }
+
+        fn partial(&self, _lane: usize) -> String {
+            String::new()
+        }
     }
 
     struct Bench {
