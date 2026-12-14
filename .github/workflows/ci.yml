@@ -37,6 +37,7 @@ jobs:
           Add-Content $env:GITHUB_ENV "VULKAN_SDK=$sdk"
           Add-Content $env:GITHUB_ENV "VULKAN_RUNTIME=$runtime"
           Add-Content $env:GITHUB_ENV "CARGO_TARGET_DIR=C:\t"
+          Add-Content $env:GITHUB_ENV "CMAKE_GENERATOR=Ninja"
           Add-Content $env:GITHUB_PATH "$sdk\Bin"
           Add-Content $env:GITHUB_PATH "$runtime\x64"
       - run: rustup update stable && rustup default stable && rustup component add clippy
